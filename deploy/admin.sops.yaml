@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: gonic-admin
+stringData:
+    username: ENC[AES256_GCM,data:UOOdzJ0=,iv:XYRsoa/w4aK2zQyOcgkOSflW/xuctopjQYHeLM+PeXk=,tag:hIMGMIlum5bqCOT2MaA9pw==,type:str]
+    password: ENC[AES256_GCM,data:mXeEm4shyngtiZlt7wU0iChoFbJzGp5Z,iv:LWNEnPjOlH1hg5YHnPbQyGKUKocFYyKlHz75K9wWMc4=,tag:DYiibjD9L+nCPC75hdc6IA==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBCaGU3dFlXOWtRRUs3NHpx
+            TVorbFlyQ3FOVXBIZU85aFpkcHNKT0RTVTBvCktZdEY1SE4zL2h4ekIrRTIxYzMw
+            dXdzWWNYenpTdW1aQVIraEN3cEpqa1EKLS0tIFJTVlpzaDA5bExiYVdWdXNIeHZi
+            TE5hckxUSzY3NE9SN0dNZFp0Mmo4NVUKnNZxxRN+K8xWA+5j1u7ZP8I0/wjCRUqu
+            FejtwaP7owIb7Qx7XponchCU1T4SnAPuz++GC+o3gMbuaw7tl9n1uA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1fharluqqx8n8clz5an6qte8hgqrkawjz6sy23humd2awzr0vq5tsvv6xgf
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSB5MGp0a2xOUkQ0TzFxNmt2
+            dEV0S0NmMlJWL3ZtQmUrYWlqTXplVStYWG1VCmZkUFNzL3FPN3JqMitINnp0Nlhz
+            UUhHWDZaT01GQWI1NzhKbGFvOUU4YnMKLS0tIG5HbXdvZk1NNVZRN1RoYVJTczY5
+            R0VWZ3RYQjNGRks2cWZXYVhaU1FodlkKtlQbOV5UfdNY9FsDDj+J8CPCvC2KUSOs
+            HINq+1qIztLMXC5dSXodxyyu+ltKFIDAdWF2tQu3pygZ1yE4+IAL/Q==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age14lsxk30xq82ywvkf4l8psk55a0tkls87qx3k6u0zllyjt9tpwawsdgycxx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-14T11:26:03Z"
+    mac: ENC[AES256_GCM,data:4L86wKSuJdXd+blL8J72jU+MjvSwvUStngdmjIX7tybdtrhsKOFRg5JZkhQZgALJpmvY4JyyeH3+zYAKQoPs7vkTfs7VrsuEF9BS63zRs06izMBvVIeC+BkMrg0zuQQHBHpCWJk7iOVAgqXrTaPZMOvee277wdbdhJst2XDfnrU=,iv:HJGQYNyts52VwHYWreobVFuUUcGEEveDS+gK3m2svEU=,tag:y7rrTCQkQU7yMdp7GIAxYw==,type:str]
+    version: 3.13.3

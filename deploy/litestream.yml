@@ -1,0 +1,11 @@
+# gonic's SQLite database, streamed to s3://gonic/db continuously.
+# Keys come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY (Secret gonic-s3).
+dbs:
+  - path: /data/gonic.db
+    replica:
+      type: s3
+      bucket: gonic
+      path: db
+      endpoint: https://s3.lan.buunk.org
+      region: us-east-1
+      force-path-style: true

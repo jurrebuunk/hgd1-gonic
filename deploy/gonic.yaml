@@ -1,0 +1,241 @@
+# gonic (https://music.buunk.org, over WARP): a Subsonic server for the
+# folder Music/Albums in Cloudreve.
+#
+# - Music: Cloudreve keeps its folder tree in its database, not in the S3
+#   bucket, so gonic reads a copy. rclone pulls Music/Albums over Cloudreve's
+#   WebDAV (a read-only account rooted at Music) into the emptyDir "music" at
+#   start, then every 5 minutes. A cache: losing it costs one sync.
+# - State: gonic only supports SQLite. Litestream restores the database
+#   from s3://gonic/db at start and streams every change back; playlists
+#   (m3u files) are restored from and copied to s3://gonic/playlists.
+#   Nothing that matters stays on the node.
+# - One replica: SQLite has one writer. Recreate, so two pods never share
+#   the replica in S3.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gonic
+spec:
+  replicas: 1
+  strategy: { type: Recreate }
+  selector:
+    matchLabels: { app: gonic }
+  template:
+    metadata:
+      labels: { app: gonic }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      terminationGracePeriodSeconds: 30
+      initContainers:
+        # The database from S3, if there is a copy (first start: none, and
+        # gonic creates it).
+        - name: restore-db
+          image: litestream/litestream:0.5.20@sha256:476fc859510fdf28362ba41919ac43e74d3a60ece4adba7db188d0e1f534587e
+          args: [restore, -config, /etc/litestream.yml, -if-db-not-exists, -if-replica-exists, /data/gonic.db]
+          envFrom: &s3-env
+            - secretRef: { name: gonic-s3 }
+          securityContext: &security
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources: &small
+            requests: { cpu: 10m, memory: 32Mi }
+            limits: { memory: 256Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: litestream, mountPath: /etc/litestream.yml, subPath: litestream.yml, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+        # Playlists from S3, and the first copy of the music, so the scan at
+        # start sees the whole library.
+        - name: restore-files
+          image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+          command:
+            - sh
+            - -ec
+            - |
+              set -f  # MUSIC_FILTERS holds globs for rclone, not the shell
+              export RCLONE_CONFIG_DAV_PASS="$(rclone obscure "$WEBDAV_PASSWORD")"
+              rclone copy s3:gonic/playlists /playlists
+              rclone sync $MUSIC_FILTERS dav:Albums /music
+              touch /playlists/.restored
+              echo "restored playlists; music: $(find /music -type f | wc -l) files"
+          envFrom: &rclone-secrets
+            - secretRef: { name: gonic-s3 }
+            - secretRef: { name: gonic-webdav }
+          env: &rclone-env
+            - { name: HOME, value: /tmp }
+            - { name: RCLONE_CONFIG_S3_TYPE, value: s3 }
+            - { name: RCLONE_CONFIG_S3_PROVIDER, value: Ceph }
+            - { name: RCLONE_CONFIG_S3_ENV_AUTH, value: "true" }
+            - { name: RCLONE_CONFIG_S3_ENDPOINT, value: https://s3.lan.buunk.org }
+            - { name: RCLONE_CONFIG_S3_REGION, value: us-east-1 }
+            - { name: RCLONE_CONFIG_S3_FORCE_PATH_STYLE, value: "true" }
+            # Cloudreve inside the cluster, not through the tunnel.
+            - { name: RCLONE_CONFIG_DAV_TYPE, value: webdav }
+            - { name: RCLONE_CONFIG_DAV_URL, value: http://cloudreve.cloudreve.svc.cluster.local/dav }
+            - { name: RCLONE_CONFIG_DAV_VENDOR, value: other }
+            - name: RCLONE_CONFIG_DAV_USER
+              valueFrom: { secretKeyRef: { name: gonic-webdav, key: WEBDAV_USER } }
+            # Unfinished yt-dlp downloads and hidden files stay out.
+            - { name: MUSIC_FILTERS, value: "--exclude *.ytdl --exclude *.part --exclude .*" }
+          securityContext: *security
+          resources: *small
+          volumeMounts:
+            - { name: music, mountPath: /music }
+            - { name: playlists, mountPath: /playlists }
+            - { name: tmp, mountPath: /tmp }
+        # Sidecar: streams every database change to S3 (stops after gonic).
+        - name: litestream
+          image: litestream/litestream:0.5.20@sha256:476fc859510fdf28362ba41919ac43e74d3a60ece4adba7db188d0e1f534587e
+          restartPolicy: Always
+          args: [replicate, -config, /etc/litestream.yml]
+          envFrom: *s3-env
+          securityContext: *security
+          resources: *small
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: litestream, mountPath: /etc/litestream.yml, subPath: litestream.yml, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+        # Sidecar: music from Cloudreve every 5 minutes, playlists to S3
+        # every minute and once more when the pod stops.
+        - name: sync
+          image: rclone/rclone:1.76.0@sha256:7cbeec24a44f206067597c0368be4de90ae19a64d5113c7d1938bd737a81e466
+          restartPolicy: Always
+          command:
+            - sh
+            - -ec
+            - |
+              [ -f /playlists/.restored ] || { echo "no restore marker; refusing to sync"; exit 1; }
+              set -f  # MUSIC_FILTERS holds globs for rclone, not the shell
+              export RCLONE_CONFIG_DAV_PASS="$(rclone obscure "$WEBDAV_PASSWORD")"
+              playlists() {
+                rclone sync --exclude .restored /playlists s3:gonic/playlists || echo "playlists backup FAILED $(date -u +%FT%TZ)"
+              }
+              music() {
+                rclone sync $MUSIC_FILTERS --stats-one-line -v dav:Albums /music 2>&1 | grep -v 'There was nothing to transfer' || true
+              }
+              trap 'playlists; exit 0' TERM
+              n=0
+              while :; do
+                sleep 60 & wait $!
+                playlists
+                n=$((n + 1)); [ $((n % 5)) -eq 0 ] && music
+              done
+          envFrom: *rclone-secrets
+          env: *rclone-env
+          securityContext: *security
+          resources: *small
+          volumeMounts:
+            - { name: music, mountPath: /music }
+            - { name: playlists, mountPath: /playlists }
+            - { name: tmp, mountPath: /tmp }
+      containers:
+        - name: gonic
+          image: sentriz/gonic:v0.23.0@sha256:7b2298d905149ecb7e57cdd3bf7a40082758b9bda2e24454b41c17c99bf25e8f
+          env:
+            - { name: GONIC_LISTEN_ADDR, value: ":4747" }
+            - { name: GONIC_DB_PATH, value: /data/gonic.db }
+            - { name: GONIC_MUSIC_PATH, value: /music }
+            - { name: GONIC_PLAYLISTS_PATH, value: /playlists }
+            - { name: GONIC_CACHE_PATH, value: /cache }
+            - { name: GONIC_PODCAST_PATH, value: /podcasts }
+            - { name: GONIC_SCAN_AT_START_ENABLED, value: "true" }
+            - { name: GONIC_SCAN_WATCHER_ENABLED, value: "true" }
+            - { name: GONIC_SCAN_INTERVAL, value: "10" }
+            - { name: GONIC_TRANSCODE_CACHE_SIZE, value: "2000" }
+            - { name: TZ, value: Europe/Amsterdam }
+          ports: [{ name: http, containerPort: 4747 }]
+          readinessProbe:
+            httpGet: { path: /admin/login, port: http }
+          livenessProbe:
+            httpGet: { path: /admin/login, port: http }
+            periodSeconds: 30
+          securityContext: *security
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 768Mi }
+          volumeMounts:
+            - { name: data, mountPath: /data }
+            - { name: music, mountPath: /music, readOnly: true }
+            - { name: playlists, mountPath: /playlists }
+            - { name: cache, mountPath: /cache }
+            - { name: podcasts, mountPath: /podcasts }
+            - { name: tmp, mountPath: /tmp }
+        # gonic makes admin/admin on a new database and has no setting for
+        # it. While admin/admin works, this sets the password from the
+        # Secret gonic-admin (checked every 5 minutes).
+        - name: admin-password
+          image: curlimages/curl:8.24.0@sha256:7e4453d5b75226300a567e6b7b865d8c0da503d1550bbf5cd57849d69c8d9d4c
+          command:
+            - sh
+            - -ec
+            - |
+              b=http://127.0.0.1:4747
+              until curl -fsS -o /dev/null "$b/admin/login"; do sleep 5; done
+              while :; do
+                if curl -fsS "$b/rest/ping.view?u=admin&p=admin&v=1.16.1&c=hgd1&f=json" | grep -q '"status":"ok"'; then
+                  rm -f /tmp/jar
+                  curl -fsS -c /tmp/jar -b /tmp/jar -o /dev/null --data-urlencode username=admin --data-urlencode password=admin "$b/admin/login_do"
+                  curl -fsS -c /tmp/jar -b /tmp/jar -o /dev/null --data-urlencode "password_one=$ADMIN_PASSWORD" --data-urlencode "password_two=$ADMIN_PASSWORD" "$b/admin/change_password_do"
+                  rm -f /tmp/jar
+                  echo "replaced the default admin password $(date -u +%FT%TZ)"
+                fi
+                sleep 300 & wait $!
+              done
+          env:
+            - name: ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: gonic-admin, key: password } }
+          securityContext: *security
+          resources:
+            requests: { cpu: 5m, memory: 8Mi }
+            limits: { memory: 32Mi }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp, subPath: admin-password }
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: music
+          emptyDir: { sizeLimit: 10Gi }
+        - name: playlists
+          emptyDir: {}
+        - name: cache
+          emptyDir: { sizeLimit: 3Gi }
+        - name: podcasts
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: litestream
+          configMap: { name: gonic-litestream }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gonic
+spec:
+  selector: { app: gonic }
+  ports: [{ name: http, port: 80, targetPort: http }]
+---
+# Internal Traefik only (hgd1-k8s): reached through the tunnel hgd1-internal.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: gonic
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+spec:
+  ingressClassName: internal
+  tls:
+    - hosts: [music.buunk.org]
+      secretName: gonic-tls
+  rules:
+    - host: music.buunk.org
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: gonic, port: { number: 80 } } }

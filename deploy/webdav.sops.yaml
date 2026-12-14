@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Secret
+metadata:
+    name: gonic-webdav
+stringData:
+    WEBDAV_USER: ENC[AES256_GCM,data:IjckoX8G/GGnS8aY2Sx6,iv:ekNg2yaFZ7i9qV11LFROdrSFRGy/ZKAipk3Ve+LSqHo=,tag:zC5EuyFaqxootUGx9hXH4w==,type:str]
+    WEBDAV_PASSWORD: ENC[AES256_GCM,data:e7Yvd6H0mWd4D51fQ6IsOCceQBM0wym6yH2OTY7XKvQ=,iv:eN4NEK1LpZUKpm6ThmqG2ln+NeFsFOtlJpYTpR3fsFM=,tag:zfzf4DnJ5UeykNEGM4I4xg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSArSTNRRzk3VUVSOGtXeWkx
+            dEFyTjZOTnpjTjl2ZDlFZVNZTG9NV1BvVFU4CmxjK3l4anlvNEdoa3I2b003TU5R
+            Y3pnMThrL1B3S0pLVVNqTXRZbmlzMlEKLS0tIGlkNTY0aGpnZnpjdVJNdHRFMklV
+            MGJiK2Z5bUtvV3RMQ3ZiZytTSGhMRGMKRg3sRu+wB11MEWqT0rrUAVYSqgGf7Qjj
+            DlfDxIfMs/1+ahD/kbuErWyhpCbBEnujWC5zkfPN+LnuebC/PXerig==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1fharluqqx8n8clz5an6qte8hgqrkawjz6sy23humd2awzr0vq5tsvv6xgf
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBSRmRHMTd2c3ZTUnRsNUJz
+            MFlmQlhQb01RSk8rSTlOWThHM0IwVlJHWTJRCmFabUtwUU12NXk5akFVYTRzUmxF
+            d1JMWjQ5cURjQnVEZXk0YmpUNE1YaFEKLS0tIHJ2SWxIYWpoN2NiU3R1cjIyTklw
+            c2EyMlR5Y1RoaG43S3pHTEROeUV3VUkKVs4cQTUn1XJjZddU6/GmA81OJ9e7qnOw
+            YHF2mKnUPfPxU+8eIVW2W3IdGQh77yv6tfHiiwc2s+mMGT5VdIM9iQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age14lsxk30xq82ywvkf4l8psk55a0tkls87qx3k6u0zllyjt9tpwawsdgycxx
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-14T11:25:57Z"
+    mac: ENC[AES256_GCM,data:pRyTKPAzd5OX4UPmNpDfwnODEpEQ6p5Y1zTouc9L4qV4QfxaMxxEBKcm0VPC99jj5CVOXEUPiM/iHAY0o74h3O7VkxxII1u0Z2mkKYviWlbPDdeCRhpatjP2kmGOlFgaX/9DS4HacfO5iFMNn2s5voif7kpvsZlR5QfCzq52ufk=,iv:tEpzVKgfADj/n8alHo55tq0DAchtewakw+1HhhRSESA=,tag:DZmsEJGNG7BwHHrKjzLj+g==,type:str]
+    version: 3.13.3

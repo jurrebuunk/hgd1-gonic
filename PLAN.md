@@ -13,31 +13,15 @@ folder in Cloudreve only changes the database. So the bucket has `<uuid>_` in
 every file name and, after any edit, folders that no longer match. gonic can't
 read the bucket directly.
 
-## Proposal: sync Cloudreve's WebDAV to a volume, gonic reads the volume
+## Design (as built)
 
-```
-Cloudreve /Music ──WebDAV──> rclone sync (every 5 min) ──> PVC music ──> gonic ──> Subsonic clients
-                                                                         └── PVC data (gonic db, playlists, cache)
-```
-
-- **Source of truth:** `/Music` in Cloudreve. Edits are made there (web UI,
-  desktop sync, or WebDAV from the laptop).
-- **WebDAV account:** a Cloudreve WebDAV account rooted at `/Music/Albums`,
-  **read-only**, made in Cloudreve's UI. Its password goes into
-  `deploy/webdav.sops.yaml`.
-- **Sync:** an `rclone sync` sidecar in the gonic pod copies the tree to the
-  `music` volume, deleting what was deleted in Cloudreve. Only the changes
-  move. It reaches Cloudreve in the cluster (`cloudreve.cloudreve.svc`), not
-  through the tunnel.
-- **gonic:** upstream image `sentriz/gonic:<version>@<digest>`, no own image.
-  It mounts `music` read-only, scans every 10 minutes and on file changes,
-  and keeps its SQLite db, playlists and cache on a `data` volume.
-- **Storage:** both volumes on local-path, which ties the pod to one node.
-  The music volume is only a copy: losing it costs one full sync (about 330 MB
-  now). Back up `data` (users, play counts, playlists) to S3 with an rclone
-  sidecar, as hgd1-hermes does.
-- **Egress:** `components/egress/default` from hgd1-k8s, plus a rule for the
-  Cloudreve service.
+See README.md. Changed from the first proposal: the music copy is an
+emptyDir (a cache), and gonic's state is not on a volume: gonic supports
+only SQLite (`-db-path`, no Postgres), so Litestream streams the database to
+`s3://gonic/db` and rclone copies playlists to `s3://gonic/playlists`, as
+the cluster's rule says (never a single non-replicated volume on
+local-path). Access is decided in Keycloak (groups admins and family, Gateway
+rules 1100/2050), not by a per-app Gateway rule.
 
 ### Options not chosen
 
@@ -80,8 +64,9 @@ What to clean up:
 ## Decisions (2026-12-14)
 
 - **Access:** WARP only. Hostname route `music.buunk.org` on the
-  hgd1-internal tunnel (works on every vnet, also on the phone). The Gateway
-  rule allows Jurre only. Not on the hub, no Keycloak.
+  hgd1-internal tunnel (works on every vnet, also on the phone). Everyone
+  Keycloak lets onto WARP (admins, family) gets in. Not on the hub, no
+  Keycloak login.
 - **Accounts:** gonic's own users. The admin password goes in a sops Secret.
 - **Library root:** `Music/Albums`. Only that folder is synced and indexed,
   so other folders in `Music` (tools, drafts, playlists) stay out of gonic.
