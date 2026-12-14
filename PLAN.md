@@ -22,7 +22,7 @@ Cloudreve /Music ──WebDAV──> rclone sync (every 5 min) ──> PVC music
 
 - **Source of truth:** `/Music` in Cloudreve. Edits are made there (web UI,
   desktop sync, or WebDAV from the laptop).
-- **WebDAV account:** a Cloudreve WebDAV account rooted at `/Music`,
+- **WebDAV account:** a Cloudreve WebDAV account rooted at `/Music/Albums`,
   **read-only**, made in Cloudreve's UI. Its password goes into
   `deploy/webdav.sops.yaml`.
 - **Sync:** an `rclone sync` sidecar in the gonic pod copies the tree to the
@@ -77,24 +77,25 @@ What to clean up:
 4. **Cover art** is embedded by `--embed-thumbnail`. A `cover.jpg` in each
    album folder is the surest way to get a cover in every client.
 
-## Open questions
+## Decisions (2026-12-14)
 
-1. **Access:** public `music.buunk.org` through the hgd1-apps tunnel, so phone
-   apps work without WARP? Or WARP only, like mail.buunk.org?
-2. **Accounts:** Subsonic clients can't do OIDC. Use gonic's own users (admin
-   in a sops Secret, others made in its UI), and leave Keycloak out?
-3. **Library root:** `Music` or `Music/Albums`? Is `Playlists`/`Reccomended`
-   (as on the laptop) also going into Cloudreve?
-4. **gonic-library-manager:** it edits files directly, which would fight the
-   sync. Keep editing in Cloudreve only, or later point the manager at
-   Cloudreve over WebDAV.
+- **Access:** WARP only. Hostname route `music.buunk.org` on the
+  hgd1-internal tunnel (works on every vnet, also on the phone). The Gateway
+  rule allows Jurre only. Not on the hub, no Keycloak.
+- **Accounts:** gonic's own users. The admin password goes in a sops Secret.
+- **Library root:** `Music/Albums`. Only that folder is synced and indexed,
+  so other folders in `Music` (tools, drafts, playlists) stay out of gonic.
+  More roots can be added later (gonic takes several `-music-path`s).
+- **gonic-library-manager** is deprecated and won't be used. Edits happen
+  in Cloudreve.
 
 ## Steps
 
-1. Answer the open questions; clean up the library (above).
-2. Make the read-only Cloudreve WebDAV account for `/Music`.
+1. Clean up the library (above).
+2. Make the read-only Cloudreve WebDAV account for `/Music/Albums`.
 3. `deploy/`: namespace, gonic Deployment with the rclone sync and backup
    sidecars, PVCs, Service, sops Secrets, egress.
-4. hgd1-k8s: `apps/gonic.yaml` (Flux), the tunnel or internal route, DNS.
+4. hgd1-k8s: `apps/gonic.yaml` (Flux), internal Traefik ingress, CoreDNS
+   rewrite, hostname route on hgd1-internal, Gateway rule.
 5. Test with a Subsonic client (e.g. Symfonium, Substreamer, Feishin): edit
    in Cloudreve, wait for the sync and scan, and check that the change shows.
