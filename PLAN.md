@@ -76,11 +76,12 @@ What to clean up:
 
 ## Steps
 
-1. Clean up the library (above).
-2. Make the read-only Cloudreve WebDAV account for `/Music/Albums`.
-3. `deploy/`: namespace, gonic Deployment with the rclone sync and backup
-   sidecars, PVCs, Service, sops Secrets, egress.
-4. hgd1-k8s: `apps/gonic.yaml` (Flux), internal Traefik ingress, CoreDNS
-   rewrite, hostname route on hgd1-internal, Gateway rule.
-5. Test with a Subsonic client (e.g. Symfonium, Substreamer, Feishin): edit
-   in Cloudreve, wait for the sync and scan, and check that the change shows.
+- [x] Read-only Cloudreve WebDAV account (rooted at `Music`; the sync reads `Albums`).
+- [x] `deploy/`, S3 user and bucket `gonic`.
+- [x] hgd1-k8s: `apps/gonic.yaml`, CoreDNS rewrite (PR #15); hostname
+      route `music.buunk.org` on hgd1-internal.
+- [x] Live 2026-12-14: 26 albums, 103 tracks; restore from S3 tested (second pod).
+- [ ] Clean up the library: `Albums/flake.nix` and `flake.lock`; the
+      `*.ytdl` files (the sync skips them anyway).
+- [ ] Test with a Subsonic app on the phone: edit in Cloudreve, check the
+      change shows.
