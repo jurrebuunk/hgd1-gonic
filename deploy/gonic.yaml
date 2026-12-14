@@ -69,6 +69,7 @@ spec:
             - secretRef: { name: gonic-webdav }
           env: &rclone-env
             - { name: HOME, value: /tmp }
+            - { name: RCLONE_CONFIG, value: /dev/null }
             - { name: RCLONE_CONFIG_S3_TYPE, value: s3 }
             - { name: RCLONE_CONFIG_S3_PROVIDER, value: Ceph }
             - { name: RCLONE_CONFIG_S3_ENV_AUTH, value: "true" }
@@ -181,7 +182,7 @@ spec:
                 if curl -fsS "$b/rest/ping.view?u=admin&p=admin&v=1.16.1&c=hgd1&f=json" | grep -q '"status":"ok"'; then
                   rm -f /tmp/jar
                   curl -fsS -c /tmp/jar -b /tmp/jar -o /dev/null --data-urlencode username=admin --data-urlencode password=admin "$b/admin/login_do"
-                  curl -fsS -c /tmp/jar -b /tmp/jar -o /dev/null --data-urlencode "password_one=$ADMIN_PASSWORD" --data-urlencode "password_two=$ADMIN_PASSWORD" "$b/admin/change_password_do"
+                  curl -fsS -c /tmp/jar -b /tmp/jar -o /dev/null --data-urlencode "password_one=$ADMIN_PASSWORD" --data-urlencode "password_two=$ADMIN_PASSWORD" "$b/admin/change_password_do?user=admin"
                   rm -f /tmp/jar
                   echo "replaced the default admin password $(date -u +%FT%TZ)"
                 fi
